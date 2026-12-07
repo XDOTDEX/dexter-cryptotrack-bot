@@ -16,6 +16,13 @@ It is **read-only**: it never asks for a private key or seed phrase, it
 cannot move funds, and there is **no trading inside the bot** — tracking
 only.
 
+<p>
+  <a href="https://t.me/CryptoTrackXBot"><img src="https://img.shields.io/badge/Telegram-Open%20the%20Bot-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white" alt="Open the bot on Telegram"></a>
+  <a href="https://dexterbots.eu.cc/cryptotrack/"><img src="https://img.shields.io/badge/Mini%20App-Open-7B61FF?style=for-the-badge" alt="Open the mini app"></a>
+</p>
+
+**Telegram bot:** [@CryptoTrackXBot](https://t.me/CryptoTrackXBot)
+
 **Mini app:** https://dexterbots.eu.cc/cryptotrack/ (also the bot's menu
 button)
 
