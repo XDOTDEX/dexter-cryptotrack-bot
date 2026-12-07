@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Dexter CryptoTrack</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root{
+    --bg: var(--tg-theme-bg-color, #0e1116);
+    --surface: var(--tg-theme-secondary-bg-color, #171c24);
+    --text: var(--tg-theme-text-color, #e8ecf1);
+    --hint: var(--tg-theme-hint-color, #8a94a3);
+    --accent: var(--tg-theme-button-color, #2f9e6e);
+    --accent-text: var(--tg-theme-button-text-color, #ffffff);
+    --danger:#e5534b; --line: rgba(140,150,165,.18);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  body{margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+       background:var(--bg); color:var(--text); padding:14px 14px 84px}
+  h1{font-size:19px; margin:2px 0 2px}
+  .sub{color:var(--hint); font-size:13px; margin-bottom:12px}
+  .badge{display:inline-block; padding:2px 9px; border-radius:20px; font-size:12px;
+         background:var(--surface); border:1px solid var(--line); vertical-align:middle}
+  .badge.premium{border-color:#d4a017; color:#f2c14e}
+  .card{background:var(--surface); border:1px solid var(--line); border-radius:14px;
+        padding:12px; margin-bottom:10px}
+  .row{display:flex; align-items:center; gap:8px}
+  .grow{flex:1; min-width:0}
+  .title{font-weight:600; font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .small{font-size:12.5px; color:var(--hint); word-break:break-all}
+  .mono{font-family:ui-monospace,Menlo,monospace; font-size:12px; word-break:break-all}
+  button{font:inherit; border:0; border-radius:10px; padding:9px 12px; cursor:pointer;
+         background:var(--accent); color:var(--accent-text); font-weight:600}
+  button.ghost{background:transparent; color:var(--text); border:1px solid var(--line); font-weight:500}
+  button.danger{background:transparent; color:var(--danger); border:1px solid var(--line)}
+  button.icon{padding:7px 9px; background:transparent; border:1px solid var(--line); color:var(--text)}
+  button:disabled{opacity:.5}
+  input,select{font:inherit; width:100%; padding:10px; border-radius:10px; margin:5px 0;
+    background:var(--bg); color:var(--text); border:1px solid var(--line)}
+  label{font-size:12.5px; color:var(--hint)}
+  .tabs{position:fixed; left:0; right:0; bottom:0; display:flex; background:var(--surface);
+        border-top:1px solid var(--line); z-index:5}
+  .tabs button{flex:1; background:transparent; color:var(--hint); border-radius:0;
+        padding:10px 2px 12px; font-size:11.5px; font-weight:600}
+  .tabs button.active{color:var(--accent)}
+  .tabs .ic{display:block; font-size:19px; margin-bottom:2px}
+  .hidden{display:none}
+  .price{font-weight:700}
+  .up{color:#3fb96f}.down{color:#e5534b}
+  .err{color:var(--danger); font-size:13px; min-height:16px}
+  .ok{color:#3fb96f; font-size:13px; min-height:16px}
+  .secttl{font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--hint); margin:16px 0 8px}
+  .odds{display:flex; gap:6px; flex-wrap:wrap; margin-top:6px}
+  .odd{background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:4px 8px; font-size:12.5px}
+</style>
+</head>
+<body>
+<h1>🔍 Dexter CryptoTrack <span id="planBadge" class="badge">…</span></h1>
+<div class="sub" id="planLine">Loading your watchlists…</div>
+<div class="err" id="err"></div>
+<div class="ok" id="ok"></div>
+<div id="gateCard" class="card hidden">
+  <div class="title">🔒 Members Only</div>
+  <p class="sub">Dexter CryptoTrack is free for members of the <b>Bots &amp; Services</b> channel (@DexterBotsHub). Join the channel, then reopen this app — your data is kept.</p>
+  <a class="btn" href="https://t.me/DexterBotsHub" target="_blank" style="display:block; text-align:center; text-decoration:none">📣 Join Bots &amp; Services</a>
+</div>
+
+<!-- WALLETS -->
+<section id="tab-wallets">
+  <div id="walletList"></div>
+  <div class="card">
+    <div class="title">➕ Add a Wallet</div>
+    <input id="wAddress" placeholder="Wallet address (0x…, T…, Solana)">
+    <div class="row">
+      <div class="grow"><label>Network</label>
+        <select id="wChain">
+          <option value="">Auto-detect</option><option value="bsc">BSC</option>
+          <option value="ethereum">Ethereum</option><option value="base">Base</option>
+          <option value="arbitrum">Arbitrum</option><option value="polygon">Polygon</option>
+          <option value="avalanche">Avalanche</option><option value="optimism">Optimism</option>
+          <option value="fantom">Fantom</option><option value="linea">Linea</option>
+          <option value="scroll">Scroll</option><option value="zksync">zkSync Era</option>
+          <option value="mantle">Mantle</option><option value="gnosis">Gnosis</option>
+          <option value="celo">Celo</option><option value="cronos">Cronos</option>
+          <option value="moonbeam">Moonbeam</option><option value="aurora">Aurora</option>
+          <option value="pulsechain">PulseChain</option><option value="opbnb">opBNB</option>
+          <option value="sonic">Sonic</option><option value="unichain">Unichain</option>
+          <option value="hyperevm">HyperEVM</option><option value="abstract">Abstract</option>
+          <option value="ink">Ink</option><option value="berachain">Berachain</option>
+          <option value="plasma">Plasma</option><option value="story">Story</option>
+          <option value="monad">Monad</option><option value="megaeth">MegaETH</option>
+          <option value="robinhood">Robinhood</option><option value="stable">Stable</option>
+          <option value="tron">TRON</option><option value="solana">Solana</option>
+        </select></div>
+      <div class="grow"><label>Label (optional)</label>
+        <input id="wLabel" placeholder="e.g. Main Wallet"></div>
+    </div>
+    <button id="wAdd" style="width:100%">Track Wallet</button>
+  </div>
+</section>
+
+<!-- COINS -->
+<section id="tab-coins" class="hidden">
+  <div id="coinList"></div>
+  <div class="card">
+    <div class="title">➕ Add a Coin</div>
+    <input id="cQuery" placeholder="Coin name / symbol (BTC, LINK) or contract address">
+    <button id="cSearch" style="width:100%">Search</button>
+    <div id="cResults" style="margin-top:8px"></div>
+  </div>
+  <div id="coinDetail"></div>
+</section>
+
+<!-- NFTS -->
+<section id="tab-nfts" class="hidden">
+  <div id="nftList"></div>
+  <div class="card">
+    <div class="title">➕ Add an NFT Collection</div>
+    <input id="nContract" placeholder="Collection contract address (0x…)">
+    <label>Network</label>
+    <select id="nChain"><option value="ethereum">Ethereum</option>
+      <option value="bsc">BSC</option><option value="base">Base</option>
+      <option value="arbitrum">Arbitrum</option><option value="polygon">Polygon</option>
+      <option value="avalanche">Avalanche</option><option value="optimism">Optimism</option>
+      <option value="fantom">Fantom</option><option value="linea">Linea</option>
+      <option value="scroll">Scroll</option><option value="zksync">zkSync Era</option>
+      <option value="mantle">Mantle</option><option value="gnosis">Gnosis</option>
+      <option value="celo">Celo</option><option value="cronos">Cronos</option>
+      <option value="moonbeam">Moonbeam</option><option value="aurora">Aurora</option>
+      <option value="pulsechain">PulseChain</option><option value="opbnb">opBNB</option>
+      <option value="sonic">Sonic</option><option value="unichain">Unichain</option>
+      <option value="hyperevm">HyperEVM</option><option value="abstract">Abstract</option>
+      <option value="ink">Ink</option><option value="berachain">Berachain</option>
+      <option value="plasma">Plasma</option><option value="story">Story</option>
+      <option value="monad">Monad</option><option value="megaeth">MegaETH</option>
+      <option value="robinhood">Robinhood</option><option value="stable">Stable</option>
+      </select>
+    <button id="nAdd" style="width:100%">Watch Collection</button>
+    <div class="small">You get an alert when new transfers happen in the collection.</div>
+  </div>
+</section>
+
+<!-- PREDICTIONS -->
+<section id="tab-predictions" class="hidden">
+  <div id="polyList"></div>
+  <div class="card">
+    <div class="title">➕ Add a Prediction Market</div>
+    <input id="pText" placeholder="Paste a Polymarket link">
+    <button id="pAdd" style="width:100%">Track Market</button>
+  </div>
+  <div class="secttl">🟦 Trending on Polymarket</div>
+  <div id="trendList"></div>
+</section>
+
+<!-- MORE -->
+<section id="tab-more" class="hidden">
+  <div class="secttl">⛽ Gas Price (Ethereum)</div>
+  <div class="card" id="gasCard">Loading…</div>
+  <div class="card">
+    <div class="title">⛽ Set a Gas Alert</div>
+    <input id="gTarget" type="number" step="any" placeholder="Alert at or below this gwei, e.g. 12">
+    <div class="row"><button id="gSet" class="grow">Set Alert</button>
+    <button id="gDel" class="danger">Remove</button></div>
+  </div>
+
+  <div class="secttl">💹 Funding Rates (Binance Futures)</div>
+  <div class="card" id="fundingCard">Loading…</div>
+  <div class="card">
+    <div class="title">💹 Set a Funding Alert</div>
+    <input id="fSymbol" placeholder="Pair, e.g. BTCUSDT">
+    <div class="row">
+      <select id="fDir" class="grow"><option value="above">Rate ≥ threshold</option>
+        <option value="below">Rate ≤ threshold</option></select>
+      <input id="fVal" class="grow" type="number" step="any" placeholder="Rate in %, e.g. 0.05">
+    </div>
+    <button id="fAdd" style="width:100%">Set Alert</button>
+    <div id="fundingAlerts" style="margin-top:8px"></div>
+  </div>
+
+  <div class="secttl">👥 Holder Analysis</div>
+  <div class="card">
+    <input id="hContract" placeholder="Token contract address (0x…)">
+    <label>Network</label>
+    <select id="hChain"><option value="ethereum">Ethereum</option>
+      <option value="bsc">BSC</option><option value="base">Base</option>
+      <option value="arbitrum">Arbitrum</option><option value="polygon">Polygon</option>
+      <option value="avalanche">Avalanche</option><option value="optimism">Optimism</option>
+      <option value="fantom">Fantom</option><option value="linea">Linea</option>
+      <option value="scroll">Scroll</option><option value="zksync">zkSync Era</option>
+      <option value="mantle">Mantle</option><option value="gnosis">Gnosis</option>
+      <option value="celo">Celo</option><option value="cronos">Cronos</option>
+      <option value="moonbeam">Moonbeam</option><option value="aurora">Aurora</option>
+      <option value="pulsechain">PulseChain</option><option value="opbnb">opBNB</option>
+      <option value="sonic">Sonic</option><option value="unichain">Unichain</option>
+      <option value="hyperevm">HyperEVM</option><option value="abstract">Abstract</option>
+      <option value="ink">Ink</option><option value="berachain">Berachain</option>
+      <option value="plasma">Plasma</option><option value="story">Story</option>
+      <option value="monad">Monad</option><option value="megaeth">MegaETH</option>
+      <option value="robinhood">Robinhood</option><option value="stable">Stable</option>
+      </select>
+    <button id="hRun" style="width:100%">Analyze Holders</button>
+    <div id="hResult" style="margin-top:8px"></div>
+  </div>
+
+  <div class="secttl">💎 Premium &amp; Referrals</div>
+  <div class="card" id="premiumCard">Loading…</div>
+</section>
+
+<nav class="tabs">
+  <button data-tab="wallets" class="active"><span class="ic">👛</span>Wallets</button>
+  <button data-tab="coins"><span class="ic">🪙</span>Coins</button>
+  <button data-tab="nfts"><span class="ic">💎</span>NFTs</button>
+  <button data-tab="predictions"><span class="ic">🔮</span>Predict</button>
+  <button data-tab="more"><span class="ic">⚙️</span>More</button>
+</nav>
+
+<script>
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+const API = "/api/cryptotrack";
+let S = null;
+
+function msg(text, ok=false){
+  document.getElementById(ok ? "ok" : "err").textContent = text || "";
+  document.getElementById(ok ? "err" : "ok").textContent = "";
+  if (text) setTimeout(()=>{ document.getElementById("err").textContent="";
+    document.getElementById("ok").textContent=""; }, 5000);
+}
+async function api(path, data={}){
+  const res = await fetch(API + path, {method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({initData: tg ? tg.initData : "", ...data})});
+  const json = await res.json().catch(()=>({ok:false, message:"Bad response"}));
+  if (!json.ok) { const e = new Error(json.message || json.error || "Request failed");
+    e.code = json.error; throw e; }
+  return json;
+}
+async function run(path, data, okText){
+  try { const r = await api(path, data); if (r.state) render(r.state);
+        if (okText) msg(okText, true); return r; }
+  catch(e){ msg(e.message); }
+}
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const short = a => a && a.length > 14 ? a.slice(0,6) + "…" + a.slice(-4) : (a || "?");
+const fmtPrice = p => p == null ? "—" : (p >= 1 ? "$" + Number(p).toLocaleString(undefined,{maximumFractionDigits:4}) : "$" + Number(p).toPrecision(3));
+const CHAIN = {bsc:"BSC", ethereum:"Ethereum", base:"Base", tron:"TRON", solana:"Solana"};
+
+function render(state){
+  S = state;
+  const badge = document.getElementById("planBadge");
+  badge.textContent = state.owner ? "👑 Owner" : (state.premium ? "💎 Premium" : "Free plan");
+  badge.className = "badge" + (state.premium ? " premium" : "");
+  document.getElementById("planLine").textContent = state.owner
+    ? "Owner account — unlimited tracking on every network."
+    : (state.premium
+    ? "Unlimited tracking on every network."
+    : `Free plan: ${state.wallets.length}/${state.free_wallet_limit} wallets · Premium ⭐${state.premium_price_stars}/${state.premium_days} days = unlimited`);
+
+  // wallets
+  document.getElementById("walletList").innerHTML = state.wallets.map(w => `
+    <div class="card"><div class="row">
+      <div class="grow"><div class="title">${w.favorite ? "⭐ " : ""}${esc(w.label || short(w.address))}${w.muted ? " 🔕" : ""}</div>
+      <div class="mono">${esc(w.address)}</div><div class="small">${CHAIN[w.chain] || w.chain}</div></div>
+    </div><div class="row" style="margin-top:8px">
+      <button class="icon" onclick="flag('${w.chain}','${w.address}','favorite',${w.favorite ? 0 : 1})">${w.favorite ? "⭐" : "☆"}</button>
+      <button class="icon" onclick="flag('${w.chain}','${w.address}','muted',${w.muted ? 0 : 1})">${w.muted ? "🔕" : "🔔"}</button>
+      <button class="ghost grow" onclick="rename('${w.chain}','${w.address}')">✏️ Rename</button>
+      <button class="danger" onclick="untrack('${w.chain}','${w.address}')">Delete</button>
+    </div></div>`).join("") || `<div class="card">No wallets tracked yet. Add one below — alerts are instant.</div>`;
+
+  // coins
+  document.getElementById("coinList").innerHTML = state.coins.map(c => {
+    const ch = c.change_24h == null ? "" : ` <span class="${c.change_24h >= 0 ? "up" : "down"}">${c.change_24h >= 0 ? "▲" : "▼"} ${Math.abs(c.change_24h).toFixed(2)}%</span>`;
+    return `<div class="card"><div class="row">
+      <div class="grow"><div class="title">🪙 ${esc(c.symbol)} · ${esc(c.name)}</div>
+      <div class="small">${c.source === "contract" ? (CHAIN[c.chain] || c.chain) + " · " : ""}<span class="price">${fmtPrice(c.price)}</span>${ch}</div></div>
+      <button class="ghost" onclick="coinDetail(${c.id})">🔔 Alerts</button>
+      <button class="danger" onclick="run('/coin_del',{id:${c.id}},'Coin removed')">Delete</button>
+    </div></div>`; }).join("") || `<div class="card">No coins tracked yet. Search below to add one.</div>`;
+
+  // nfts
+  document.getElementById("nftList").innerHTML = state.nfts.map(n => `
+    <div class="card"><div class="row">
+      <div class="grow"><div class="title">💎 ${esc(n.name || short(n.contract))}</div>
+      <div class="mono">${esc(n.contract)}</div><div class="small">${CHAIN[n.chain] || n.chain} · activity alerts on</div></div>
+      <button class="danger" onclick="run('/nft_del',{id:${n.id}},'Collection removed')">Delete</button>
+    </div></div>`).join("") || `<div class="card">No NFT collections watched yet.</div>`;
+
+  // predictions
+  document.getElementById("polyList").innerHTML = state.predictions.map(p => {
+    let odds = "";
+    try { const prices = JSON.parse(p.last_prices || "[]"); const outs = JSON.parse(p.outcomes || "[]");
+      odds = outs.map((o,i)=>`<span class="odd">${esc(o)}: <b>${Math.round((prices[i]||0)*100)}%</b></span>`).join(" ");
+    } catch(e){}
+    return `<div class="card"><div class="title">🔮 ${esc(p.question || p.slug)}</div>
+      <div class="odds">${odds}</div>
+      <div class="row" style="margin-top:8px"><button class="ghost grow" onclick="polyInfo('${esc(p.slug)}')">🔄 Live Odds</button>
+      <button class="danger" onclick="run('/poly_del',{id:${p.id}},'Market removed')">Delete</button></div>
+      <div class="small" id="poly-${esc(p.slug)}"></div></div>`; }).join("")
+    || `<div class="card">No prediction markets tracked yet. Paste a Polymarket link below.</div>`;
+  document.getElementById("trendList").innerHTML = (state.trending || []).map(m => `
+    <div class="card"><div class="title">${esc(m.question)}</div>
+    <div class="small">Volume $${Number(m.volume||0).toLocaleString()}${m.outcomes && m.outcomes[0] ? " · " + esc(m.outcomes[0]) + " " + Math.round((m.prices[0]||0)*100) + "%" : ""}</div>
+    <button class="ghost" style="margin-top:8px" onclick="polyAdd('${esc(m.slug)}')">➕ Track</button></div>`).join("");
+
+  // gas
+  const g = state.gas;
+  document.getElementById("gasCard").innerHTML = g
+    ? `🚀 Fast — <b>${g.fast.toFixed(1)} gwei</b> (~30 sec)<br>🚗 Normal — <b>${g.normal.toFixed(1)} gwei</b> (~2 min)<br>🐢 Slow — <b>${g.slow.toFixed(1)} gwei</b> (~10 min)`
+      + (state.gas_alert ? `<br><span class="small">🔔 Your alert: at or below ${state.gas_alert.target_gwei} gwei</span>` : `<br><span class="small">No gas alert set.</span>`)
+    : "Gas price unavailable right now.";
+
+  // funding
+  const fr = state.funding_rates || {};
+  document.getElementById("fundingCard").innerHTML = Object.keys(fr).length
+    ? Object.entries(fr).map(([s,r]) => `<div class="row"><div class="grow">${s}</div><b class="${r >= 0 ? "up" : "down"}">${(r*100).toFixed(4)}%</b></div>`).join("")
+    : "Funding rates unavailable right now.";
+  document.getElementById("fundingAlerts").innerHTML = (state.funding_alerts || []).map(a =>
+    `<div class="row" style="margin-top:4px"><div class="grow small">${esc(a.symbol)} ${a.direction === "above" ? "≥" : "≤"} ${a.threshold}%</div>
+     <button class="danger" onclick="run('/funding_del',{id:${a.id}},'Alert removed')">Delete</button></div>`).join("");
+
+  // premium / referrals
+  document.getElementById("premiumCard").innerHTML = state.premium
+    ? `💎 <b>Premium is active</b> on your account — unlimited wallets, coins, NFTs and prediction markets.`
+    : `Free plan: up to ${state.free_wallet_limit} wallets.<br><b>Premium: unlimited</b> — ⭐${state.premium_price_stars} Stars / ${state.premium_days} days.<br>
+       <span class="small">Premium is bought in the bot chat (Telegram Stars): open the bot and tap 💎 Subscription.</span><br>
+       <button class="ghost" style="margin-top:8px" onclick="window.open('https://t.me/CryptoTrackXBot','_blank')">Open Bot Chat</button>`
+    + `<br><br>🎟 Referrals: <b>${state.referrals.count}</b> · Earned: <b>${state.referrals.earned_stars} Stars</b> (30% of referrals' Premium payments)`;
+}
+
+async function flag(chain, address, flagName, value){
+  await run("/wallet_flag", {chain, address, flag: flagName, value: !!value});
+}
+async function untrack(chain, address){
+  if (confirm("Stop tracking this wallet?")) await run("/untrack", {chain, address}, "Wallet removed");
+}
+async function rename(chain, address){
+  const label = prompt("New name for this wallet:");
+  if (label !== null) await run("/wallet_rename", {chain, address, label}, "Renamed");
+}
+async function polyAdd(slug){ await run("/poly_add", {text: slug}, "Market added"); }
+async function polyInfo(slug){
+  const el = document.getElementById("poly-" + slug);
+  try { const r = await api("/poly_info", {slug});
+    el.textContent = r.market.outcomes.map((o,i)=>`${o}: ${Math.round((r.market.prices[i]||0)*100)}%`).join(" · ")
+      + ` · Vol $${Number(r.market.volume||0).toLocaleString()}`;
+  } catch(e){ el.textContent = e.message; }
+}
+function coinDetail(id){
+  const coin = (S.coins || []).find(c => c.id === id);
+  const alerts = (S.price_alerts || []).filter(a => a.coin_id === id);
+  document.getElementById("coinDetail").innerHTML = `
+   <div class="card"><div class="title">🔔 Price Alerts — ${esc(coin ? coin.symbol : "")}</div>
+    ${alerts.map(a => `<div class="row" style="margin:6px 0"><div class="grow small">${a.mode === "pct"
+        ? (a.direction === "above" ? "+" : "-") + a.target_usd + "% move" : a.direction + " " + fmtPrice(a.target_usd)}</div>
+      <button class="danger" onclick="run('/alert_del',{id:${a.id}},'Alert removed')">Delete</button></div>`).join("") || `<div class="small">No alerts yet.</div>`}
+    <div class="row"><select id="aMode"><option value="target">Target price</option><option value="pct">% change</option></select>
+    <select id="aDir"><option value="above">Above / Up</option><option value="below">Below / Down</option></select></div>
+    <input id="aVal" type="number" step="any" placeholder="Price in USD, or % for % change">
+    <button style="width:100%" onclick="addAlert(${id})">Set Alert</button></div>`;
+  document.getElementById("coinDetail").scrollIntoView({behavior:"smooth"});
+}
+async function addAlert(coinId){
+  const target = parseFloat(document.getElementById("aVal").value);
+  if (!target) return msg("Enter a value first");
+  await run("/alert_add", {coin_id: coinId, mode: document.getElementById("aMode").value,
+    direction: document.getElementById("aDir").value, target}, "Price alert set");
+  coinDetail(coinId);
+}
+
+document.getElementById("wAdd").onclick = async () => {
+  const address = document.getElementById("wAddress").value.trim();
+  if (!address) return msg("Enter a wallet address first");
+  await run("/track", {address, chain: document.getElementById("wChain").value,
+    label: document.getElementById("wLabel").value}, "Wallet added");
+};
+document.getElementById("cSearch").onclick = async () => {
+  const q = document.getElementById("cQuery").value.trim();
+  if (!q) return msg("Enter a coin name, symbol or contract");
+  try { const r = await api("/coin_search", {query: q});
+    const box = document.getElementById("cResults");
+    if (r.contract) {
+      const c = r.contract;
+      box.innerHTML = `<div class="row"><div class="grow"><b>${esc(c.symbol)}</b> · ${esc(c.name)}<br>
+        <span class="small">${CHAIN[c.chain] || c.chain} · ${fmtPrice(c.price)}</span></div>
+        <button onclick='coinAdd(${JSON.stringify(JSON.stringify(c))})'>➕ Add</button></div>`;
+    } else if (r.results && r.results.length) {
+      box.innerHTML = r.results.map(c => `<div class="row" style="margin:6px 0"><div class="grow"><b>${esc(c.symbol)}</b> · ${esc(c.name)}
+        <span class="small">${c.rank ? "#" + c.rank + " · " : ""}${fmtPrice(c.price)}</span></div>
+        <button onclick='coinAdd(${JSON.stringify(JSON.stringify({source:"coingecko", ref:c.id, chain:"", symbol:c.symbol, name:c.name}))})'>➕ Add</button></div>`).join("");
+    } else box.innerHTML = `<div class="small">No matches. Try another name or a contract address.</div>`;
+  } catch(e){ msg(e.message); }
+};
+async function coinAdd(json){
+  const c = JSON.parse(json);
+  await run("/coin_add", c, "Coin added");
+}
+document.getElementById("nAdd").onclick = async () => {
+  const contract = document.getElementById("nContract").value.trim();
+  if (!contract) return msg("Enter a collection contract address");
+  await run("/nft_add", {contract, chain: document.getElementById("nChain").value}, "Collection added");
+};
+document.getElementById("pAdd").onclick = async () => {
+  const text = document.getElementById("pText").value.trim();
+  if (!text) return msg("Paste a Polymarket link first");
+  await run("/poly_add", {text}, "Market added");
+};
+document.getElementById("gSet").onclick = async () => {
+  const target = parseFloat(document.getElementById("gTarget").value);
+  if (!target) return msg("Enter a gwei target");
+  await run("/gas_set", {target}, "Gas alert set");
+};
+document.getElementById("gDel").onclick = () => run("/gas_del", {}, "Gas alert removed");
+document.getElementById("fAdd").onclick = async () => {
+  const symbol = document.getElementById("fSymbol").value.trim();
+  const threshold = parseFloat(document.getElementById("fVal").value);
+  if (!symbol || isNaN(threshold)) return msg("Enter a pair and a rate");
+  await run("/funding_add", {symbol, direction: document.getElementById("fDir").value, threshold}, "Funding alert set");
+};
+document.getElementById("hRun").onclick = async () => {
+  const contract = document.getElementById("hContract").value.trim();
+  if (!contract) return msg("Enter a token contract address");
+  const box = document.getElementById("hResult");
+  box.innerHTML = "Analyzing…";
+  try { const r = await api("/holders", {contract, chain: document.getElementById("hChain").value});
+    if (!r.analysis) { box.innerHTML = esc(r.message || "Unavailable."); return; }
+    const a = r.analysis, c = a.concentration || {};
+    box.innerHTML = `<b>${esc(a.symbol)}</b> — top ${a.holders_seen} holders<br>`
+      + [10,20,50,80,100].filter(k => c[k] != null).map(k => `Top ${k}: <b>${c[k].toFixed(1)}%</b>`).join("<br>")
+      + (a.is_risk ? `<br><span class="down">⚠️ <b>RISK:</b> only ${a.holders_for_50pct} holders control ≥50% of supply.</span>`
+                   : `<br><span class="up">✅ No concentration risk flag.</span>`);
+  } catch(e){ box.innerHTML = esc(e.message); }
+};
+
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach(x => x.classList.remove("active"));
+  b.classList.add("active");
+  ["wallets","coins","nfts","predictions","more"].forEach(t =>
+    document.getElementById("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
+});
+
+(async () => {
+  try { const r = await api("/state"); render(r); }
+  catch(e){ if (e.code === "gate") {
+      document.getElementById("gateCard").classList.remove("hidden");
+      document.getElementById("planBadge").textContent = "🔒 Locked";
+      document.getElementById("planLine").textContent = "Join @DexterBotsHub to use CryptoTrack.";
+    } else msg(e.message || "Failed to load. Open this app from the @CryptoTrackXBot chat."); }
+})();
+</script>
+</body>
+</html>
