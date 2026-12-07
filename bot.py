@@ -42,6 +42,16 @@ _TEXT_STATES = {
     "await_holders",
 }
 
+# Referral rewards: $XOX is an internal in-bot balance (branding only —
+# no on-chain token). +XOX_PER_REFERRAL per genuinely new referred user;
+# XOX_CONVERT maps $XOX cost -> Premium days.
+XOX_PER_REFERRAL = Database.XOX_PER_REFERRAL
+XOX_CONVERT = {50: 10, 100: 30}
+# Custom referral codes are AUTO-GENERATED (owner's final format):
+# every user's code is REF_CODE_PREFIX + their Telegram user id, e.g.
+# DX_XOX-5855933091. There is no manual code-setting flow.
+REF_CODE_PREFIX = "DX_XOX-"
+
 
 def _short(address, head=6, tail=4):
     if not address or len(address) <= head + tail + 1:
@@ -690,20 +700,51 @@ class Bot:
             ]
         return text, self.kb(rows)
 
-    def screen_referrals(self, key):
+    def _resolve_referrer(self, token):
+        """Resolve a /start ref token to the referrer's user id.
+
+        Accepted forms: DX_XOX-<id> (the auto-generated codes),
+        a bare numeric id (legacy plain links), or — as a fallback —
+        any custom code stored in the DB."""
+        if not token:
+            return None
+        if token.isdigit():
+            return int(token)
+        if token.lower().startswith(REF_CODE_PREFIX.lower()):
+            rest = token[len(REF_CODE_PREFIX):]
+            if rest.isdigit():
+                return int(rest)
+        return self.db.find_user_by_ref_code(token)
+
+    def referral_code(self, key):
+        """Auto-generated referral code: DX_XOX-<telegram user id>."""
+        return f"{REF_CODE_PREFIX}{key}"
+
+    def referral_link(self, key):
+        return f"https://t.me/{self.username}?start=ref_{self.referral_code(key)}"
+
+    def screen_referrals(self, key, note=""):
         stats = self.db.referral_stats(key)
-        link = f"https://t.me/{self.username}?start=ref_{key}"
+        link = self.referral_link(key)
         text = (
             "{i:referral} <b>Referral Program</b>\n\n"
-            "Earn <b>30%</b> of every Premium payment made by users you "
-            "invite. Rewards are paid in Stars by the owner.\n\n"
+            f"Earn <b>+{XOX_PER_REFERRAL} $XOX</b> for every new user "
+            "who joins with your link. $XOX is the bot's in-app "
+            "balance — convert it into Premium:\n"
+            "• <b>50 $XOX</b> → 10 days Premium\n"
+            "• <b>100 $XOX</b> → 30 days Premium\n\n"
+            f"Your referral code: <code>{self.referral_code(key)}</code>\n"
             f"Your referral link:\n{link}\n\n"
             f"Referrals: <b>{stats['count']}</b>\n"
-            f"Earned: <b>{stats['earned_stars']:g} Stars</b>"
+            f"Balance: <b>{stats['xox_balance']} $XOX</b>"
         )
+        if note:
+            text = note + "\n\n" + text
         rows = [
             [self.btn("📤 Share Referral Link",
                       url=f"https://t.me/share/url?url={link}")],
+            [self.btn("🔄 50 $XOX → 10 days Premium", cb="ref:conv50"),
+             self.btn("🔄 100 $XOX → 30 days Premium", cb="ref:conv100")],
             [self.btn("↩️ Back", cb="m:main")],
         ]
         return text, self.kb(rows)
@@ -1089,7 +1130,22 @@ class Bot:
         if data == "s:prem":
             return go(self.screen_premium(key))
         if data == "s:ref":
+            self.clear_state(key)
             return go(self.screen_referrals(key))
+        if data in ("ref:conv50", "ref:conv100"):
+            cost = 50 if data == "ref:conv50" else 100
+            days = XOX_CONVERT[cost]
+            ok, info = self.db.convert_xox(key, cost, days)
+            if ok:
+                until = time.strftime("%d %b %Y", time.gmtime(info))
+                note = (f"{{i:check}} <b>Converted {cost} $XOX</b> — "
+                        f"Premium extended by {days} days "
+                        f"(until {until}).")
+            else:
+                note = (f"{{i:cross}} Not enough $XOX: you have "
+                        f"<b>{info} $XOX</b> — you need "
+                        f"{cost - info} more for {days} days of Premium.")
+            return go(self.screen_referrals(key, note))
         if data == "s:settings":
             return go(self.screen_settings(key))
         if data == "h:show":
@@ -2132,12 +2188,33 @@ class Bot:
         user = message.get("from") or {}
         user_id = user.get("id", chat_id)
         key = chat_id  # private chats: chat id == user id
+        is_new_user = not self.db.user_exists(user_id)
         self.db.ensure_user(user_id, user.get("username", ""))
         self.db.observe_user(user_id, user.get("first_name", ""),
                              user.get("last_name", ""),
                              user.get("username", ""))
         self._msg_from = user
         self._reply_to = message.get("reply_to_message") or {}
+
+        # Referral attribution: a genuinely NEW user's first /start via
+        # a ref link credits the referrer +XOX_PER_REFERRAL $XOX, exactly
+        # once. This runs BEFORE the must-join gate on purpose: the gate
+        # would otherwise swallow the first /start (and its ref arg) of
+        # every referred user who has not joined the channel yet, and by
+        # their next /start they would no longer be new. Accepted link
+        # forms: ref_DX_XOX-<id> (auto-generated codes) and the legacy
+        # plain ref_<id>.
+        if is_new_user and chat_type == "private":
+            start_text = (message.get("text") or "").strip()
+            if start_text.startswith("/start"):
+                start_parts = start_text.split(None, 1)
+                start_args = start_parts[1] if len(start_parts) > 1 else ""
+                ref_match = re.search(r"ref_([A-Za-z0-9_-]+)", start_args)
+                if ref_match:
+                    referrer_id = self._resolve_referrer(ref_match.group(1))
+                    if referrer_id and self.db.set_referrer(
+                            user_id, referrer_id):
+                        self.db.credit_xox(referrer_id, XOX_PER_REFERRAL)
 
         payment = message.get("successful_payment")
         if payment:
@@ -2174,10 +2251,6 @@ class Bot:
             parts = text.split(None, 1)
             command = parts[0].split("@")[0].lower()
             args = parts[1] if len(parts) > 1 else ""
-            if command == "/start" and chat_type == "private":
-                match = re.search(r"ref_(\d+)", args)
-                if match:
-                    self.db.set_referrer(user_id, int(match.group(1)))
             return self.handle_command(chat_id, key, user_id, command,
                                        args, chat_type)
         state = self.get_state(key)

@@ -326,7 +326,7 @@ function render(state){
     : `Free plan: up to ${state.free_wallet_limit} wallets.<br><b>Premium: unlimited</b> — ⭐${state.premium_price_stars} Stars / ${state.premium_days} days.<br>
        <span class="small">Premium is bought in the bot chat (Telegram Stars): open the bot and tap 💎 Subscription.</span><br>
        <button class="ghost" style="margin-top:8px" onclick="window.open('https://t.me/CryptoTrackXBot','_blank')">Open Bot Chat</button>`
-    + `<br><br>🎟 Referrals: <b>${state.referrals.count}</b> · Earned: <b>${state.referrals.earned_stars} Stars</b> (30% of referrals' Premium payments)`;
+    + `<br><br>🎟 Referrals: <b>${state.referrals.count}</b> · Balance: <b>${state.referrals.xox_balance} $XOX</b> (+5 $XOX per new referral — convert 50 $XOX → 10 days or 100 $XOX → 30 days Premium in the bot chat)`;
 }
 
 async function flag(chain, address, flagName, value){

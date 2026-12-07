@@ -74,8 +74,14 @@ button)
   flag; `xinfo @username` or `xinfo` alone → that user / yourself.
   Cards also show an **observed name/username history** (see *Known
   limits* for how it works).
-- **🎟 Referrals** — invite link pays 30% of referrals' Premium payments
-  (in Stars, settled by the owner).
+- **🎟 Referrals** — earn **+5 $XOX** for every new user who joins
+  with your referral link. $XOX is the bot's internal balance
+  (branding only — no on-chain token); convert it into Premium:
+  **50 $XOX → 10 days Premium**, **100 $XOX → 30 days Premium**.
+  Referral codes are **auto-generated** for every user as
+  **`DX_XOX-<your Telegram user ID>`** (e.g.
+  `?start=ref_DX_XOX-123456789`); the older plain numeric-id links
+  (`?start=ref_<id>`) keep working too.
 
 You can also just **send a wallet address or a Polymarket link** in the
 chat — the bot offers to track it. Added to a group, the bot tracks for

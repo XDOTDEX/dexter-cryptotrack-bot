@@ -128,6 +128,8 @@ _MIGRATIONS = (
     ("price_alerts", "base_price", "REAL DEFAULT 0"),
     ("price_alerts", "active", "INTEGER DEFAULT 1"),
     ("price_alerts", "coin_id", "INTEGER DEFAULT 0"),
+    ("users", "xox_balance", "INTEGER DEFAULT 0"),
+    ("users", "ref_code", "TEXT DEFAULT ''"),
 )
 
 
@@ -148,6 +150,14 @@ class Database:
             self._conn.commit()
 
     # -- users / premium ----------------------------------------------------
+    def user_exists(self, user_id):
+        """True if this user already has a row (i.e. is not brand-new)."""
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT 1 FROM users WHERE user_id=?", (user_id,)
+            ).fetchone()
+        return row is not None
+
     def ensure_user(self, user_id, username=""):
         with self._lock:
             self._conn.execute(
@@ -207,19 +217,24 @@ class Database:
 
     def grant_premium(self, user_id, days):
         """Extend Premium by `days` from now (or from the current expiry)."""
-        now = int(time.time())
         with self._lock:
-            row = self._conn.execute(
-                "SELECT premium_until FROM users WHERE user_id=?", (user_id,)
-            ).fetchone()
-            base = max(now, row["premium_until"]) if row else now
-            until = base + days * 86400
-            self._conn.execute(
-                "INSERT INTO users(user_id, premium_until) VALUES(?, ?) "
-                "ON CONFLICT(user_id) DO UPDATE SET premium_until=excluded.premium_until",
-                (user_id, until),
-            )
+            until = self._grant_premium_locked(user_id, days)
             self._conn.commit()
+        return until
+
+    def _grant_premium_locked(self, user_id, days):
+        """grant_premium without taking the lock (caller holds it)."""
+        now = int(time.time())
+        row = self._conn.execute(
+            "SELECT premium_until FROM users WHERE user_id=?", (user_id,)
+        ).fetchone()
+        base = max(now, row["premium_until"]) if row else now
+        until = base + days * 86400
+        self._conn.execute(
+            "INSERT INTO users(user_id, premium_until) VALUES(?, ?) "
+            "ON CONFLICT(user_id) DO UPDATE SET premium_until=excluded.premium_until",
+            (user_id, until),
+        )
         return until
 
     def log_payment(self, user_id, charge_id, amount_stars, days):
@@ -584,11 +599,16 @@ class Database:
             return cur.rowcount > 0
 
     # -- referrals -------------------------------------------------------------------------
-    REFERRAL_SHARE = 0.30
+    # Reward currency is $XOX — an internal in-bot balance only (no
+    # on-chain token is involved). Referrers earn XOX_PER_REFERRAL for
+    # each genuinely new user who first starts via their link, and can
+    # convert $XOX into Premium days (see bot.py for the rates).
+    XOX_PER_REFERRAL = 5
 
     def set_referrer(self, user_id, referrer_id):
         """Record who referred this user. First referrer wins; self-referrals
-        and re-assignments are ignored."""
+        and re-assignments are ignored. Returns True only when a new
+        referral row was actually inserted."""
         if not referrer_id or referrer_id == user_id:
             return False
         with self._lock:
@@ -599,16 +619,68 @@ class Database:
             self._conn.commit()
             return cur.rowcount > 0
 
+    def credit_xox(self, user_id, amount):
+        """Add `amount` $XOX to a user's balance; returns the new balance."""
+        with self._lock:
+            self._conn.execute(
+                "INSERT OR IGNORE INTO users(user_id) VALUES(?)", (user_id,))
+            self._conn.execute(
+                "UPDATE users SET xox_balance = COALESCE(xox_balance, 0) + ? "
+                "WHERE user_id=?", (int(amount), user_id))
+            self._conn.commit()
+            row = self._conn.execute(
+                "SELECT xox_balance FROM users WHERE user_id=?",
+                (user_id,)).fetchone()
+        return (row["xox_balance"] or 0) if row else 0
+
+    def xox_balance(self, user_id):
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT xox_balance FROM users WHERE user_id=?",
+                (user_id,)).fetchone()
+        return (row["xox_balance"] or 0) if row else 0
+
+    def convert_xox(self, user_id, cost, days):
+        """Atomically spend `cost` $XOX on `days` of Premium (stacking on
+        any current expiry). Returns (True, premium_until) on success or
+        (False, current_balance) when the balance is too low."""
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT xox_balance FROM users WHERE user_id=?",
+                (user_id,)).fetchone()
+            balance = (row["xox_balance"] or 0) if row else 0
+            if balance < cost:
+                return (False, balance)
+            self._conn.execute(
+                "UPDATE users SET xox_balance = xox_balance - ? "
+                "WHERE user_id=?", (int(cost), user_id))
+            until = self._grant_premium_locked(user_id, days)
+            self._conn.commit()
+        return (True, until)
+
     def referral_stats(self, user_id):
-        """{count, earned_stars} — earnings are REFERRAL_SHARE of every
-        Stars payment made by users this user referred."""
+        """{count, xox_balance} — how many users this user referred and
+        their current $XOX balance."""
         with self._lock:
             count = self._conn.execute(
                 "SELECT COUNT(*) AS n FROM referrals WHERE referrer_id=?",
                 (user_id,)).fetchone()["n"]
             row = self._conn.execute(
-                "SELECT COALESCE(SUM(p.amount_stars), 0) AS s FROM payments p "
-                "JOIN referrals r ON r.user_id = p.user_id "
-                "WHERE r.referrer_id=?", (user_id,)).fetchone()
+                "SELECT xox_balance FROM users WHERE user_id=?",
+                (user_id,)).fetchone()
         return {"count": count,
-                "earned_stars": round((row["s"] or 0) * self.REFERRAL_SHARE, 2)}
+                "xox_balance": (row["xox_balance"] or 0) if row else 0}
+
+    # -- referral code resolution ----------------------------------------------
+    def find_user_by_ref_code(self, code):
+        """Resolve a stored custom referral code to a user id
+        (case-insensitive), or None. Referral codes are auto-generated
+        (DX_XOX-<user id>) and resolved in bot.py; this lookup only
+        covers any code stored in the ref_code column."""
+        if not code:
+            return None
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT user_id FROM users WHERE ref_code != '' "
+                "AND lower(ref_code) = lower(?)", (code,)).fetchone()
+        return row["user_id"] if row else None
